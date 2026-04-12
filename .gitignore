@@ -1,0 +1,28 @@
+# Environment variables (contains secrets)
+.env
+.env.*
+!.env.example
+
+# SQLite database files
+*.db
+*.db-shm
+*.db-wal
+
+# Build output
+/depdoctor
+/depdoctord
+/dist/
+*.exe
+
+# Go build cache
+/vendor/
+
+# OS
+.DS_Store
+Thumbs.db
+
+# IDE
+.idea/
+.vscode/
+*.swp
+*.swo

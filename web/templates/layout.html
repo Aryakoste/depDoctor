@@ -1,0 +1,49 @@
+{{define "layout"}}<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>{{.Title}} — depdoctor</title>
+  <script src="https://unpkg.com/htmx.org@1.9.12"></script>
+  <script src="https://cdn.tailwindcss.com"></script>
+  <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+  <script>
+    tailwind.config = {
+      darkMode: 'class',
+      theme: { extend: {
+        colors: {
+          ink: '#0f172a', paper: '#f8fafc',
+          sev: {
+            critical: '#dc2626', high: '#ea580c',
+            moderate: '#ca8a04', low: '#16a34a', unknown: '#64748b',
+          }
+        }
+      }}
+    }
+  </script>
+  <style>
+    [x-cloak] { display: none; }
+    .spin { animation: spin 1s linear infinite; }
+    @keyframes spin { to { transform: rotate(360deg); } }
+  </style>
+</head>
+<body class="bg-paper text-ink min-h-screen">
+  <header class="border-b border-slate-200 bg-white">
+    <div class="max-w-6xl mx-auto px-6 py-3 flex items-center justify-between">
+      <a href="/" class="flex items-center gap-2 font-semibold">
+        <span class="inline-block w-6 h-6 rounded bg-ink text-white text-xs grid place-items-center font-bold">D</span>
+        depdoctor
+      </a>
+      <nav class="text-sm text-slate-600 flex gap-4">
+        <a href="/" class="hover:text-ink">Projects</a>
+      </nav>
+    </div>
+  </header>
+  <main class="max-w-6xl mx-auto px-6 py-8">
+    {{template "content" .}}
+  </main>
+  <footer class="max-w-6xl mx-auto px-6 py-6 text-xs text-slate-500">
+    depdoctor local dashboard · <a href="https://osv.dev" class="underline">powered by OSV.dev</a>
+  </footer>
+</body>
+</html>{{end}}

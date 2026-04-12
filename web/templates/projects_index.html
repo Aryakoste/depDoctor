@@ -1,0 +1,63 @@
+{{define "content"}}
+<div class="flex items-center justify-between mb-6">
+  <h1 class="text-2xl font-semibold">Projects</h1>
+</div>
+
+<div class="bg-white border border-slate-200 rounded-lg p-5 mb-6">
+  <h2 class="text-sm font-semibold text-slate-700 mb-3">Add a local project</h2>
+  <form hx-post="/projects" hx-target="#project-list" hx-swap="outerHTML" class="flex gap-2">
+    <input name="name" placeholder="Name (e.g. 'frontend')" required
+           class="flex-1 px-3 py-2 border border-slate-300 rounded-md text-sm focus:outline-none focus:ring-2 focus:ring-ink/20">
+    <input name="local_path" placeholder="/absolute/path/to/project" required
+           class="flex-[2] px-3 py-2 border border-slate-300 rounded-md text-sm font-mono focus:outline-none focus:ring-2 focus:ring-ink/20">
+    <button type="submit" class="px-4 py-2 bg-ink text-white text-sm rounded-md hover:bg-slate-800">Add</button>
+  </form>
+</div>
+
+{{template "project_list" .Projects}}
+{{end}}
+
+{{define "project_list"}}
+<div id="project-list" class="space-y-3">
+  {{if not .}}
+    <div class="text-center py-12 text-slate-500 text-sm">
+      No projects yet. Add one above to get started.
+    </div>
+  {{else}}
+    {{range .}}
+      <div class="bg-white border border-slate-200 rounded-lg p-4 flex items-center justify-between hover:border-slate-300">
+        <div class="flex-1">
+          <a href="/projects/{{.Project.ID}}" class="font-semibold hover:underline">{{.Project.Name}}</a>
+          <div class="text-xs text-slate-500 font-mono mt-0.5">{{.Project.LocalPath}}</div>
+          {{if .LatestRun}}
+            <div class="text-xs text-slate-600 mt-1.5">
+              Last scan:
+              {{if eq .LatestRun.VulnCount 0}}
+                <span class="text-green-600">✓ clean</span>
+              {{else}}
+                <span>{{.LatestRun.VulnCount}} vulns</span>
+                {{if gt .LatestRun.CriticalCount 0}}<span class="ml-1 inline-block px-1.5 py-0.5 bg-sev-critical text-white rounded text-[10px]">{{.LatestRun.CriticalCount}} crit</span>{{end}}
+                {{if gt .LatestRun.HighCount 0}}<span class="ml-1 inline-block px-1.5 py-0.5 bg-sev-high text-white rounded text-[10px]">{{.LatestRun.HighCount}} high</span>{{end}}
+                {{if gt .LatestRun.ModerateCount 0}}<span class="ml-1 inline-block px-1.5 py-0.5 bg-sev-moderate text-white rounded text-[10px]">{{.LatestRun.ModerateCount}} mod</span>{{end}}
+                {{if gt .LatestRun.LowCount 0}}<span class="ml-1 inline-block px-1.5 py-0.5 bg-sev-low text-white rounded text-[10px]">{{.LatestRun.LowCount}} low</span>{{end}}
+              {{end}}
+              <span class="text-slate-400">· {{.LatestRun.Ecosystems}}</span>
+            </div>
+          {{else}}
+            <div class="text-xs text-slate-400 mt-1.5">Not scanned yet</div>
+          {{end}}
+        </div>
+        <div class="flex gap-2">
+          <button hx-post="/projects/{{.Project.ID}}/scan" hx-target="#project-list" hx-swap="outerHTML"
+                  hx-indicator="#scan-{{.Project.ID}}"
+                  class="px-3 py-1.5 text-sm border border-slate-300 rounded-md hover:bg-slate-50">
+            <span id="scan-{{.Project.ID}}" class="htmx-indicator inline-block w-3 h-3 border-2 border-slate-400 border-t-transparent rounded-full spin mr-1"></span>
+            Scan
+          </button>
+          <a href="/projects/{{.Project.ID}}" class="px-3 py-1.5 text-sm bg-ink text-white rounded-md hover:bg-slate-800">Open</a>
+        </div>
+      </div>
+    {{end}}
+  {{end}}
+</div>
+{{end}}

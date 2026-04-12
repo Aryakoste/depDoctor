@@ -1,0 +1,211 @@
+{{define "content"}}
+<div class="mb-2 text-sm"><a href="/" class="text-slate-500 hover:text-ink">← Projects</a></div>
+
+<div class="flex items-start justify-between mb-6">
+  <div>
+    <h1 class="text-2xl font-semibold">{{.Project.Name}}</h1>
+    <div class="text-xs text-slate-500 font-mono mt-1">{{.Project.LocalPath}}</div>
+  </div>
+  <div class="flex gap-2">
+    <a href="/projects/{{.Project.ID}}/intelligence"
+       class="px-3 py-1.5 text-sm border border-indigo-300 text-indigo-600 rounded-md hover:bg-indigo-50 flex items-center gap-1.5">
+      <svg class="w-3.5 h-3.5" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round"
+              d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707
+                 m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531
+                 c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+      </svg>
+      Intelligence
+    </a>
+    <a href="/projects/{{.Project.ID}}/report" target="_blank"
+       class="px-3 py-1.5 text-sm border border-slate-300 rounded-md hover:bg-slate-50">Export PDF</a>
+    <button hx-post="/projects/{{.Project.ID}}/scan" hx-target="body" hx-swap="innerHTML"
+            class="px-3 py-1.5 text-sm bg-ink text-white rounded-md hover:bg-slate-800">
+      Rescan
+    </button>
+    <button hx-delete="/projects/{{.Project.ID}}" hx-confirm="Delete this project?"
+            hx-target="body" hx-swap="innerHTML"
+            class="px-3 py-1.5 text-sm border border-red-300 text-red-600 rounded-md hover:bg-red-50">
+      Delete
+    </button>
+  </div>
+</div>
+
+{{if .LatestRun}}
+<div class="grid grid-cols-5 gap-3 mb-6">
+  <div class="bg-white border border-slate-200 rounded-lg p-4 text-center">
+    <div class="text-2xl font-semibold">{{.LatestRun.VulnCount}}</div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 mt-0.5">Total</div>
+  </div>
+  <div class="bg-white border border-slate-200 rounded-lg p-4 text-center">
+    <div class="text-2xl font-semibold text-sev-critical">{{.LatestRun.CriticalCount}}</div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 mt-0.5">Critical</div>
+  </div>
+  <div class="bg-white border border-slate-200 rounded-lg p-4 text-center">
+    <div class="text-2xl font-semibold text-sev-high">{{.LatestRun.HighCount}}</div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 mt-0.5">High</div>
+  </div>
+  <div class="bg-white border border-slate-200 rounded-lg p-4 text-center">
+    <div class="text-2xl font-semibold text-sev-moderate">{{.LatestRun.ModerateCount}}</div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 mt-0.5">Moderate</div>
+  </div>
+  <div class="bg-white border border-slate-200 rounded-lg p-4 text-center">
+    <div class="text-2xl font-semibold text-sev-low">{{.LatestRun.LowCount}}</div>
+    <div class="text-[10px] uppercase tracking-wider text-slate-500 mt-0.5">Low</div>
+  </div>
+</div>
+
+{{if .History}}
+<div class="bg-white border border-slate-200 rounded-lg p-4 mb-6">
+  <h3 class="text-xs uppercase tracking-wider text-slate-500 mb-3">History ({{len .History}} runs)</h3>
+  <div class="flex items-end gap-1 h-16">
+    {{range .History}}
+      <div class="flex-1 flex flex-col items-center justify-end" title="{{.VulnCount}} vulns">
+        <div class="w-full bg-slate-200 rounded-sm relative" style="height: {{.Height}}%; min-height: 2px;">
+          {{if gt .VulnCount 0}}
+            <div class="absolute inset-x-0 top-0 bg-sev-critical rounded-sm" style="height: {{.CritPct}}%;"></div>
+          {{end}}
+        </div>
+      </div>
+    {{end}}
+  </div>
+  <div class="text-[10px] text-slate-400 mt-1 flex justify-between">
+    <span>oldest</span><span>latest</span>
+  </div>
+</div>
+{{end}}
+
+<div class="mb-4 flex items-center justify-between">
+  <h2 class="text-lg font-semibold">Findings</h2>
+  <div class="text-xs text-slate-500">Scanned {{.ScanAgo}} · {{.LatestRun.Ecosystems}}</div>
+</div>
+
+{{if not .Vulns}}
+<div class="bg-white border border-slate-200 rounded-lg p-12 text-center text-slate-500">
+  ✓ No vulnerabilities found.
+</div>
+{{else}}
+<div id="vuln-list" class="space-y-2">
+  {{range .Vulns}}
+  {{template "vuln_card" .}}
+  {{end}}
+</div>
+{{end}}
+
+{{else}}
+<div class="bg-white border border-slate-200 rounded-lg p-12 text-center">
+  <p class="text-slate-500 mb-4">No scans yet for this project.</p>
+  <button hx-post="/projects/{{.Project.ID}}/scan" hx-target="body" hx-swap="innerHTML"
+          class="px-4 py-2 bg-ink text-white rounded-md hover:bg-slate-800">Run first scan</button>
+</div>
+{{end}}
+
+<script>
+function streamVulnExplain(btn) {
+  const card = btn.dataset.card;
+  const proj = btn.dataset.proj;
+  const vuln = encodeURIComponent(btn.dataset.vuln);
+  const pkg  = encodeURIComponent(btn.dataset.pkg);
+  const area = document.getElementById('explain-area-' + card);
+
+  area.innerHTML = '<p class="text-xs text-slate-500 leading-relaxed mt-1 italic" id="explain-text-' + card + '">…</p>';
+  const textEl = document.getElementById('explain-text-' + card);
+
+  const es = new EventSource('/projects/' + proj + '/vulns/' + vuln + '/explain?pkg=' + pkg);
+  let started = false;
+
+  es.onmessage = function(e) {
+    if (e.data === '[DONE]') { es.close(); textEl.classList.remove('italic'); return; }
+    if (!started) { textEl.textContent = ''; textEl.classList.remove('italic'); started = true; }
+    textEl.textContent += e.data.replaceAll('\\n', '\n');
+  };
+  es.onerror = function() {
+    es.close();
+    if (!started) textEl.textContent = 'Could not load explanation.';
+  };
+}
+</script>
+{{end}}
+
+{{define "vuln_card"}}
+<div class="bg-white border border-slate-200 rounded-lg p-4" id="vuln-{{.CardID}}">
+  <div class="flex items-start justify-between gap-4">
+    <div class="flex-1 min-w-0">
+      <div class="flex items-center gap-2 mb-1">
+        <span class="text-[10px] uppercase tracking-wider font-semibold px-1.5 py-0.5 rounded text-white
+          {{if eq .Vuln.Severity "critical"}}bg-sev-critical{{else if eq .Vuln.Severity "high"}}bg-sev-high
+          {{else if eq .Vuln.Severity "moderate"}}bg-sev-moderate{{else if eq .Vuln.Severity "low"}}bg-sev-low
+          {{else}}bg-sev-unknown{{end}}">{{if .Vuln.Severity}}{{.Vuln.Severity}}{{else}}unknown{{end}}</span>
+        <span class="font-mono font-semibold text-sm truncate">{{.Vuln.Ecosystem}}/{{.Vuln.Package}}</span>
+        <span class="text-xs text-slate-400 font-mono">@ {{.Vuln.Version}}</span>
+      </div>
+      {{if .Vuln.Title}}<div class="text-sm text-slate-700 mb-1">{{.Vuln.Title}}</div>{{end}}
+      {{if and (not .Vuln.IsDirect) .Vuln.ParentChain}}
+        <div class="text-xs text-slate-500">via: {{range $i, $p := .Vuln.ParentChain}}{{if $i}} → {{end}}{{$p}}{{end}}</div>
+      {{end}}
+      <!-- AI streaming explanation -->
+      <div id="explain-area-{{.CardID}}" class="mt-2">
+        <button class="text-[11px] text-indigo-500 hover:text-indigo-700 font-medium flex items-center gap-1 transition-colors"
+                data-card="{{.CardID}}"
+                data-proj="{{.ProjectID}}"
+                data-vuln="{{.Vuln.ID}}"
+                data-pkg="{{.Vuln.Package}}"
+                onclick="streamVulnExplain(this)">
+          <svg class="w-3 h-3" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+            <path stroke-linecap="round" stroke-linejoin="round"
+                  d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3
+                     m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547
+                     A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531
+                     c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+          </svg>
+          Explain with AI
+        </button>
+      </div>
+      {{if .Plan}}
+      <div class="mt-2 text-xs bg-slate-50 rounded px-2 py-1.5">
+        <span class="text-slate-500">Fix:</span>
+        <span class="font-mono">{{.Plan.FromVersion}} → {{.Plan.ToVersion}}</span>
+        <span class="text-slate-400">({{.Plan.Strategy}})</span>
+        {{if .Plan.BreakingNote}}<div class="text-slate-500 mt-0.5">{{.Plan.BreakingNote}}</div>{{end}}
+      </div>
+      {{end}}
+    </div>
+    <div class="flex flex-col gap-1.5 shrink-0">
+      {{if and .Plan .Plan.CanAutoApply}}
+        <button hx-post="/projects/{{.ProjectID}}/apply?vuln_id={{.Vuln.ID}}&pkg={{.Vuln.Package}}&dry=1"
+                hx-target="#vuln-{{.CardID}}" hx-swap="outerHTML"
+                class="px-2.5 py-1 text-xs border border-slate-300 rounded hover:bg-slate-50">Preview</button>
+        <button hx-post="/projects/{{.ProjectID}}/apply?vuln_id={{.Vuln.ID}}&pkg={{.Vuln.Package}}"
+                hx-target="#vuln-{{.CardID}}" hx-swap="outerHTML"
+                hx-confirm="Apply this fix? It will edit files on disk."
+                class="px-2.5 py-1 text-xs bg-green-600 text-white rounded hover:bg-green-700">Apply</button>
+      {{else if .Plan}}
+        <span class="px-2.5 py-1 text-[10px] text-slate-500 border border-slate-200 rounded text-center">Manual review</span>
+      {{end}}
+      {{if .Vuln.URL}}<a href="{{.Vuln.URL}}" target="_blank" class="px-2.5 py-1 text-[10px] text-slate-500 hover:text-ink text-center">details ↗</a>{{end}}
+    </div>
+  </div>
+</div>
+{{end}}
+
+{{define "apply_result"}}
+<div class="bg-white border rounded-lg p-4 {{if .Success}}border-green-300 bg-green-50{{else}}border-red-300 bg-red-50{{end}}" id="vuln-{{.CardID}}">
+  <div class="flex items-start justify-between gap-4">
+    <div class="flex-1">
+      <div class="font-mono font-semibold text-sm mb-1">
+        {{if .Success}}{{if .DryRun}}✓ Preview{{else}}✓ Applied{{end}}{{else}}✗ Failed{{end}}
+        — {{.Ecosystem}}/{{.Package}}
+      </div>
+      {{if .Applied}}
+        <ul class="text-xs text-slate-700 font-mono space-y-0.5 mt-2">
+          {{range .Applied}}<li>· {{.}}</li>{{end}}
+        </ul>
+      {{end}}
+      {{if .Error}}<div class="text-xs text-red-700 mt-2 font-mono">{{.Error}}</div>{{end}}
+    </div>
+    <button hx-get="/projects/{{.ProjectID}}/vulns/{{.VulnID}}?pkg={{.Package}}"
+            hx-target="#vuln-{{.CardID}}" hx-swap="outerHTML"
+            class="text-xs text-slate-500 hover:text-ink">dismiss</button>
+  </div>
+</div>
+{{end}}

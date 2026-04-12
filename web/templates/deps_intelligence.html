@@ -1,0 +1,831 @@
+{{define "content"}}
+<!-- Breadcrumb -->
+<div class="mb-3 text-sm">
+  <a href="/projects/{{.Project.ID}}" class="text-slate-500 hover:text-ink transition-colors">← {{.Project.Name}}</a>
+</div>
+
+<!-- ─── Hero Banner ─────────────────────────────────────────────────────────── -->
+<div class="relative rounded-2xl overflow-hidden mb-6"
+     style="background: linear-gradient(135deg, #4338ca 0%, #7c3aed 45%, #be185d 100%);">
+  <div class="absolute inset-0 pointer-events-none"
+       style="background: radial-gradient(ellipse at 15% 60%, rgba(255,255,255,0.1) 0%, transparent 55%),
+                          radial-gradient(ellipse at 85% 15%, rgba(255,255,255,0.07) 0%, transparent 45%);"></div>
+  <div class="relative p-6 sm:p-8">
+    <div class="flex flex-col sm:flex-row sm:items-start sm:justify-between gap-4 mb-6">
+      <div>
+        <div class="flex items-center gap-3 mb-1.5">
+          <div class="w-10 h-10 rounded-xl bg-white/20 backdrop-blur-sm flex items-center justify-center shrink-0">
+            <svg class="w-5 h-5 text-white" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.8">
+              <path stroke-linecap="round" stroke-linejoin="round"
+                    d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3m3.343-5.657l-.707-.707
+                       m2.828 9.9a5 5 0 117.072 0l-.548.547A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531
+                       c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+            </svg>
+          </div>
+          <h1 class="text-2xl font-bold text-white tracking-tight">Dependency Intelligence</h1>
+        </div>
+        <p class="text-indigo-200 text-sm" style="margin-left:52px;">
+          AI-powered analysis of every package in your dependency graph
+        </p>
+      </div>
+      {{if .ExplainerOn}}
+        <span class="shrink-0 self-start inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/20 backdrop-blur-sm
+                      text-white text-xs font-semibold rounded-full border border-white/30">
+          <span class="w-1.5 h-1.5 rounded-full bg-emerald-400 animate-pulse"></span>
+          AI Ready
+        </span>
+      {{else}}
+        <span class="shrink-0 self-start inline-flex items-center gap-1.5 px-3 py-1.5 bg-white/10 text-indigo-200
+                      text-xs rounded-full border border-white/20">
+          Set ANTHROPIC_API_KEY to enable AI analysis
+        </span>
+      {{end}}
+    </div>
+
+    <!-- Stats row -->
+    <div class="grid grid-cols-2 sm:grid-cols-4 gap-3">
+      <div class="bg-white/15 backdrop-blur-sm rounded-xl p-4 text-center border border-white/10">
+        <div class="text-3xl font-bold text-white tabular-nums">{{len .Deps}}</div>
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-indigo-200 mt-1">Total Packages</div>
+      </div>
+      <div class="bg-white/15 backdrop-blur-sm rounded-xl p-4 text-center border border-white/10">
+        <div class="text-3xl font-bold text-white tabular-nums">{{.DirectCount}}</div>
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-indigo-200 mt-1">Direct</div>
+      </div>
+      <div class="bg-white/15 backdrop-blur-sm rounded-xl p-4 text-center border border-white/10">
+        <div class="text-3xl font-bold text-white tabular-nums">{{.TransCount}}</div>
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-indigo-200 mt-1">Transitive</div>
+      </div>
+      <div class="bg-white/15 backdrop-blur-sm rounded-xl p-4 text-center border border-white/10">
+        {{if gt .VulnCount 0}}
+          <div class="text-3xl font-bold text-red-300 tabular-nums">{{.VulnCount}}</div>
+        {{else}}
+          <div class="text-3xl font-bold text-emerald-300 tabular-nums">{{.VulnCount}}</div>
+        {{end}}
+        <div class="text-[10px] font-semibold uppercase tracking-wider text-indigo-200 mt-1">Vulnerable</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- ─── View Mode Toggle ──────────────────────────────────────────────────────── -->
+<div class="flex items-center gap-2 mb-5">
+  <div class="flex gap-1 bg-slate-100 p-1 rounded-lg" role="group">
+    <button id="view-cards" onclick="setView('cards')"
+            class="px-3 py-1.5 text-sm rounded-md font-medium transition-all bg-white text-slate-800 shadow-sm">
+      Cards
+    </button>
+    <button id="view-viz" onclick="setView('viz')"
+            class="px-3 py-1.5 text-sm rounded-md font-medium transition-all text-slate-500 hover:text-slate-700">
+      Visualization
+    </button>
+    <button id="view-tree" onclick="setView('tree')"
+            class="px-3 py-1.5 text-sm rounded-md font-medium transition-all text-slate-500 hover:text-slate-700">
+      Dep Tree
+    </button>
+  </div>
+
+  <!-- Filter + search (cards view only) -->
+  <div id="card-controls" class="flex flex-1 items-center gap-2 flex-wrap">
+    <div class="flex gap-1.5 flex-wrap" role="group">
+      <button onclick="setFilter('all')" id="tab-all"
+              class="px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-ink text-white shadow-sm">All</button>
+      <button onclick="setFilter('direct')" id="tab-direct"
+              class="px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
+        Direct <span class="ml-1 text-xs text-slate-400">({{.DirectCount}})</span>
+      </button>
+      <button onclick="setFilter('transitive')" id="tab-transitive"
+              class="px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50">
+        Transitive <span class="ml-1 text-xs text-slate-400">({{.TransCount}})</span>
+      </button>
+      {{if gt .VulnCount 0}}
+      <button onclick="setFilter('vulnerable')" id="tab-vulnerable"
+              class="px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-white text-red-600 border border-red-200 hover:bg-red-50">
+        Vulnerable <span class="ml-1 text-xs text-red-400">({{.VulnCount}})</span>
+      </button>
+      {{end}}
+    </div>
+    <div class="flex-1 min-w-48">
+      <div class="relative">
+        <svg class="absolute left-3 top-1/2 -translate-y-1/2 w-3.5 h-3.5 text-slate-400 pointer-events-none"
+             fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+          <path stroke-linecap="round" stroke-linejoin="round" d="M21 21l-6-6m2-5a7 7 0 11-14 0 7 7 0 0114 0z"/>
+        </svg>
+        <input type="search" id="search-box" placeholder="Search packages…" oninput="filterCards()"
+               class="w-full pl-9 pr-3 py-2 text-sm border border-slate-200 rounded-lg
+                      focus:outline-none focus:ring-2 focus:ring-indigo-500/30 focus:border-indigo-400
+                      bg-white placeholder-slate-400">
+      </div>
+    </div>
+  </div>
+</div>
+
+{{if not .Deps}}
+<!-- ─── Empty state ───────────────────────────────────────────────────────────── -->
+<div class="bg-white border border-slate-200 rounded-xl p-14 text-center">
+  <div class="w-14 h-14 mx-auto mb-4 rounded-2xl bg-slate-100 flex items-center justify-center">
+    <svg class="w-7 h-7 text-slate-400" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="1.5">
+      <path stroke-linecap="round" stroke-linejoin="round"
+            d="M20 7l-8-4-8 4m16 0l-8 4m8-4v10l-8 4m0-10L4 7m8 4v10M4 7v10l8 4"/>
+    </svg>
+  </div>
+  <div class="text-slate-700 font-semibold mb-1.5">No dependencies detected</div>
+  <div class="text-slate-400 text-sm max-w-sm mx-auto">
+    Make sure the project path is correct and contains a recognized manifest file
+    (go.mod, package.json, pom.xml, requirements.txt).
+  </div>
+</div>
+{{else}}
+
+<!-- ─── Cards View ────────────────────────────────────────────────────────────── -->
+<div id="view-cards-panel">
+  <div class="grid grid-cols-1 md:grid-cols-2 xl:grid-cols-3 gap-4" id="dep-grid">
+    {{range .Deps}}
+      {{template "dep_card" .}}
+    {{end}}
+  </div>
+  <p id="no-results" class="hidden text-center py-14 text-slate-400 text-sm">
+    No packages match your search or filter.
+  </p>
+</div>
+
+<!-- ─── Visualization View ───────────────────────────────────────────────────── -->
+<div id="view-viz-panel" class="hidden space-y-6">
+
+  <!-- Row 1: Bundle Size + Security Score -->
+  <div class="grid grid-cols-1 lg:grid-cols-2 gap-6">
+    <!-- Bundle Size Chart -->
+    <div class="bg-white border border-slate-200 rounded-xl p-5">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="font-semibold text-slate-800">Bundle Size</h3>
+          <p class="text-xs text-slate-400 mt-0.5">Estimated minified+gzipped size (KB)</p>
+        </div>
+        <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-medium">Analyzed only</span>
+      </div>
+      <div id="bundle-empty" class="hidden py-10 text-center text-slate-400 text-sm">
+        No analyzed packages with size data yet — click "Analyze with AI" on any card.
+      </div>
+      <div class="relative" style="height:300px;">
+        <canvas id="bundleChart"></canvas>
+      </div>
+    </div>
+
+    <!-- Security Score Chart -->
+    <div class="bg-white border border-slate-200 rounded-xl p-5">
+      <div class="flex items-center justify-between mb-4">
+        <div>
+          <h3 class="font-semibold text-slate-800">Security Score</h3>
+          <p class="text-xs text-slate-400 mt-0.5">1 = poor track record · 10 = excellent</p>
+        </div>
+        <span class="text-[10px] bg-slate-100 text-slate-500 px-2 py-1 rounded font-medium">Analyzed only</span>
+      </div>
+      <div id="sec-empty" class="hidden py-10 text-center text-slate-400 text-sm">
+        No analyzed packages yet.
+      </div>
+      <div class="relative" style="height:300px;">
+        <canvas id="secChart"></canvas>
+      </div>
+    </div>
+  </div>
+
+  <!-- Row 2: Donut charts -->
+  <div class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-4 gap-4">
+    <!-- Ecosystem distribution -->
+    <div class="bg-white border border-slate-200 rounded-xl p-5">
+      <h3 class="font-semibold text-slate-800 mb-1">Ecosystems</h3>
+      <p class="text-xs text-slate-400 mb-4">All packages</p>
+      <div class="relative" style="height:180px;"><canvas id="ecoChart"></canvas></div>
+    </div>
+    <!-- Direct vs Transitive -->
+    <div class="bg-white border border-slate-200 rounded-xl p-5">
+      <h3 class="font-semibold text-slate-800 mb-1">Dependency Type</h3>
+      <p class="text-xs text-slate-400 mb-4">Direct vs transitive</p>
+      <div class="relative" style="height:180px;"><canvas id="typeChart"></canvas></div>
+    </div>
+    <!-- Performance Impact -->
+    <div class="bg-white border border-slate-200 rounded-xl p-5">
+      <h3 class="font-semibold text-slate-800 mb-1">Performance Impact</h3>
+      <p class="text-xs text-slate-400 mb-4">Runtime overhead</p>
+      <div class="relative" style="height:180px;"><canvas id="perfChart"></canvas></div>
+    </div>
+    <!-- Maintenance Status -->
+    <div class="bg-white border border-slate-200 rounded-xl p-5">
+      <h3 class="font-semibold text-slate-800 mb-1">Maintenance</h3>
+      <p class="text-xs text-slate-400 mb-4">Analyzed packages</p>
+      <div class="relative" style="height:180px;"><canvas id="maintChart"></canvas></div>
+    </div>
+  </div>
+
+  <!-- Row 3: License table -->
+  <div class="bg-white border border-slate-200 rounded-xl p-5">
+    <h3 class="font-semibold text-slate-800 mb-1">License Overview</h3>
+    <p class="text-xs text-slate-400 mb-4">Analyzed packages — check for copyleft licenses before shipping</p>
+    <div id="license-table" class="grid grid-cols-2 sm:grid-cols-3 lg:grid-cols-4 gap-2"></div>
+    <div id="license-empty" class="hidden py-6 text-center text-slate-400 text-sm">No license data yet.</div>
+  </div>
+</div>
+
+<!-- ─── Tree View ─────────────────────────────────────────────────────────────── -->
+<div id="view-tree-panel" class="hidden">
+  <div class="bg-white border border-slate-200 rounded-xl p-6">
+    <h3 class="font-semibold text-slate-800 mb-1">Dependency Tree</h3>
+    <p class="text-xs text-slate-400 mb-5">Direct dependencies and their transitive graph</p>
+    <div id="dep-tree" class="space-y-1 font-mono text-sm"></div>
+  </div>
+</div>
+
+{{end}}
+
+<!-- ─── Embed chart data ──────────────────────────────────────────────────────── -->
+<script type="application/json" id="intel-data">{{.ChartJSON}}</script>
+
+<script>
+// ── View mode ────────────────────────────────────────────────────────────────
+let currentView = 'cards';
+let chartsBuilt  = false;
+let treeBuilt    = false;
+
+function setView(v) {
+  currentView = v;
+  const panels = ['cards', 'viz', 'tree'];
+  panels.forEach(p => {
+    document.getElementById('view-' + p + '-panel').classList.toggle('hidden', p !== v);
+    const btn = document.getElementById('view-' + p);
+    if (p === v) {
+      btn.className = 'px-3 py-1.5 text-sm rounded-md font-medium transition-all bg-white text-slate-800 shadow-sm';
+    } else {
+      btn.className = 'px-3 py-1.5 text-sm rounded-md font-medium transition-all text-slate-500 hover:text-slate-700';
+    }
+  });
+  document.getElementById('card-controls').classList.toggle('hidden', v !== 'cards');
+  if (v === 'viz'  && !chartsBuilt) { buildCharts(); chartsBuilt = true; }
+  if (v === 'tree' && !treeBuilt)   { buildTree();   treeBuilt   = true; }
+}
+
+// ── Card filter / search ──────────────────────────────────────────────────────
+let currentFilter = 'all';
+const tabClasses = {
+  active:      'px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-ink text-white shadow-sm',
+  activeRed:   'px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-red-600 text-white shadow-sm',
+  inactive:    'px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-white text-slate-600 border border-slate-200 hover:bg-slate-50',
+  inactiveRed: 'px-3 py-1.5 text-sm rounded-lg font-medium transition-all bg-white text-red-600 border border-red-200 hover:bg-red-50',
+};
+function setFilter(f) {
+  currentFilter = f;
+  ['all','direct','transitive','vulnerable'].forEach(id => {
+    const btn = document.getElementById('tab-' + id);
+    if (!btn) return;
+    const isVuln = id === 'vulnerable';
+    btn.className = (id === f)
+      ? (isVuln ? tabClasses.activeRed : tabClasses.active)
+      : (isVuln ? tabClasses.inactiveRed : tabClasses.inactive);
+  });
+  filterCards();
+}
+function filterCards() {
+  const q = (document.getElementById('search-box').value || '').toLowerCase();
+  let visible = 0;
+  document.querySelectorAll('.dep-card').forEach(card => {
+    const name     = (card.dataset.name   || '').toLowerCase();
+    const isDirect  = card.dataset.direct === 'true';
+    const hasVuln   = card.dataset.vuln   === 'true';
+    let show = true;
+    if (currentFilter === 'direct'     && !isDirect) show = false;
+    if (currentFilter === 'transitive' &&  isDirect) show = false;
+    if (currentFilter === 'vulnerable' && !hasVuln)  show = false;
+    if (q && !name.includes(q)) show = false;
+    card.style.display = show ? '' : 'none';
+    if (show) visible++;
+  });
+  const nr = document.getElementById('no-results');
+  if (nr) nr.style.display = visible === 0 ? '' : 'none';
+}
+
+// ── Chart data helpers ────────────────────────────────────────────────────────
+const allDeps = JSON.parse(document.getElementById('intel-data').textContent || '[]');
+const analyzed = allDeps.filter(d => d.sec > 0 || d.kb > 0 || d.perf);
+
+function ecoColor(eco) {
+  return { npm:'#ef4444', go:'#06b6d4', maven:'#f97316', pypi:'#eab308' }[eco] || '#94a3b8';
+}
+function secColor(score) {
+  if (score >= 8) return '#16a34a';
+  if (score >= 5) return '#ca8a04';
+  return '#dc2626';
+}
+function perfColor(p) {
+  return { low:'#16a34a', medium:'#ca8a04', high:'#dc2626' }[p] || '#94a3b8';
+}
+function maintColor(m) {
+  return { active:'#16a34a', slow:'#ca8a04', abandoned:'#dc2626', unknown:'#94a3b8' }[m] || '#94a3b8';
+}
+
+// ── Build all charts ──────────────────────────────────────────────────────────
+function buildCharts() {
+  buildBundleChart();
+  buildSecChart();
+  buildEcoChart();
+  buildTypeChart();
+  buildPerfChart();
+  buildMaintChart();
+  buildLicenseTable();
+}
+
+function buildBundleChart() {
+  const data = analyzed.filter(d => d.kb > 0).sort((a,b) => b.kb - a.kb).slice(0,20);
+  if (!data.length) {
+    document.getElementById('bundle-empty').classList.remove('hidden');
+    document.getElementById('bundleChart').style.display = 'none';
+    return;
+  }
+  new Chart(document.getElementById('bundleChart'), {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.n),
+      datasets: [{
+        data: data.map(d => d.kb),
+        backgroundColor: data.map(d => ecoColor(d.eco)),
+        borderRadius: 4,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` ${ctx.raw} KB` } }
+      },
+      scales: {
+        x: { grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
+        y: { grid: { display: false }, ticks: { font: { size: 11, family: 'monospace' } } }
+      }
+    }
+  });
+}
+
+function buildSecChart() {
+  const data = analyzed.filter(d => d.sec > 0).sort((a,b) => a.sec - b.sec).slice(-20);
+  if (!data.length) {
+    document.getElementById('sec-empty').classList.remove('hidden');
+    document.getElementById('secChart').style.display = 'none';
+    return;
+  }
+  new Chart(document.getElementById('secChart'), {
+    type: 'bar',
+    data: {
+      labels: data.map(d => d.n),
+      datasets: [{
+        data: data.map(d => d.sec),
+        backgroundColor: data.map(d => secColor(d.sec)),
+        borderRadius: 4,
+        borderSkipped: false,
+      }]
+    },
+    options: {
+      indexAxis: 'y',
+      responsive: true,
+      maintainAspectRatio: false,
+      plugins: {
+        legend: { display: false },
+        tooltip: { callbacks: { label: ctx => ` Score: ${ctx.raw}/10` } }
+      },
+      scales: {
+        x: { min: 0, max: 10, grid: { color: '#f1f5f9' }, ticks: { font: { size: 11 } } },
+        y: { grid: { display: false }, ticks: { font: { size: 11, family: 'monospace' } } }
+      }
+    }
+  });
+}
+
+function buildEcoChart() {
+  const counts = {};
+  allDeps.forEach(d => { counts[d.eco] = (counts[d.eco]||0) + 1; });
+  const labels = Object.keys(counts);
+  new Chart(document.getElementById('ecoChart'), {
+    type: 'doughnut',
+    data: {
+      labels,
+      datasets: [{ data: labels.map(l=>counts[l]), backgroundColor: labels.map(ecoColor), borderWidth: 2 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, padding: 8 } } }
+    }
+  });
+}
+
+function buildTypeChart() {
+  const direct = allDeps.filter(d=>d.direct).length;
+  const trans  = allDeps.length - direct;
+  new Chart(document.getElementById('typeChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Direct', 'Transitive'],
+      datasets: [{ data: [direct, trans], backgroundColor: ['#6366f1','#94a3b8'], borderWidth: 2 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, padding: 8 } } }
+    }
+  });
+}
+
+function buildPerfChart() {
+  const counts = { low:0, medium:0, high:0 };
+  analyzed.forEach(d => { if (d.perf && counts[d.perf] !== undefined) counts[d.perf]++; });
+  new Chart(document.getElementById('perfChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Low', 'Medium', 'High'],
+      datasets: [{ data: [counts.low, counts.medium, counts.high],
+                   backgroundColor: ['#16a34a','#ca8a04','#dc2626'], borderWidth: 2 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, padding: 8 } } }
+    }
+  });
+}
+
+function buildMaintChart() {
+  const counts = { active:0, slow:0, abandoned:0, unknown:0 };
+  analyzed.forEach(d => { if (d.maint && counts[d.maint] !== undefined) counts[d.maint]++; });
+  new Chart(document.getElementById('maintChart'), {
+    type: 'doughnut',
+    data: {
+      labels: ['Active','Slow','Abandoned','Unknown'],
+      datasets: [{ data: [counts.active, counts.slow, counts.abandoned, counts.unknown],
+                   backgroundColor: ['#16a34a','#ca8a04','#dc2626','#94a3b8'], borderWidth: 2 }]
+    },
+    options: {
+      responsive: true, maintainAspectRatio: false,
+      plugins: { legend: { position: 'bottom', labels: { font: { size: 11 }, padding: 8 } } }
+    }
+  });
+}
+
+function buildLicenseTable() {
+  const container = document.getElementById('license-table');
+  const empty     = document.getElementById('license-empty');
+  const counts = {};
+  analyzed.filter(d=>d.lic).forEach(d => { counts[d.lic] = (counts[d.lic]||0) + 1; });
+  const entries = Object.entries(counts).sort((a,b)=>b[1]-a[1]);
+  if (!entries.length) { empty.classList.remove('hidden'); return; }
+  const copyleft = ['GPL-2.0','GPL-3.0','LGPL-2.0','LGPL-2.1','LGPL-3.0','AGPL-3.0','EUPL-1.2'];
+  entries.forEach(([lic, count]) => {
+    const isCopy = copyleft.some(c => lic.includes(c));
+    const div = document.createElement('div');
+    div.className = `flex items-center justify-between p-2.5 rounded-lg border text-xs ${
+      isCopy ? 'bg-amber-50 border-amber-200' : 'bg-slate-50 border-slate-200'}`;
+    div.innerHTML = `
+      <span class="font-mono font-semibold ${isCopy?'text-amber-700':'text-slate-700'}">${lic}</span>
+      <span class="ml-2 text-slate-400">${count} pkg${count>1?'s':''}</span>
+      ${isCopy ? '<span class="ml-1 text-[9px] font-bold text-amber-600 uppercase">copyleft</span>' : ''}`;
+    container.appendChild(div);
+  });
+}
+
+// ── Dependency Tree ───────────────────────────────────────────────────────────
+function buildTree() {
+  const container = document.getElementById('dep-tree');
+
+  // Group: direct deps as roots, transitive by their root ancestor
+  const directDeps = allDeps.filter(d => d.direct);
+  const transDeps  = allDeps.filter(d => !d.direct);
+
+  // Build a map: parent name → children
+  const childrenOf = {};
+  transDeps.forEach(d => {
+    const parent = d.parents && d.parents.length > 0 ? d.parents[d.parents.length - 1] : '__unknown__';
+    if (!childrenOf[parent]) childrenOf[parent] = [];
+    childrenOf[parent].push(d);
+  });
+
+  function renderNode(dep, depth, isLast) {
+    const children = childrenOf[dep.n] || [];
+    const hasKids  = children.length > 0;
+    const nodeId   = 'tree-' + dep.n.replace(/[^a-z0-9]/gi,'-') + '-' + depth;
+
+    const indent = depth === 0 ? '' :
+      Array.from({length: depth}, (_,i) =>
+        `<span class="inline-block w-4 text-slate-200">${i === depth-1 ? (isLast ? '└' : '├') : '│'}</span>`
+      ).join('');
+
+    const ecoColors = { npm:'bg-red-100 text-red-700', go:'bg-cyan-100 text-cyan-700',
+                        maven:'bg-orange-100 text-orange-700', pypi:'bg-yellow-100 text-yellow-800' };
+    const ecoBadge = `<span class="px-1 py-0.5 rounded text-[9px] font-bold ${ecoColors[dep.eco]||'bg-slate-100 text-slate-600'}">${dep.eco}</span>`;
+    const vulnBadge = dep.vuln ? `<span class="px-1 py-0.5 rounded text-[9px] font-bold bg-red-100 text-red-600">⚠ vuln</span>` : '';
+    const secBadge = dep.sec > 0 ? `<span class="text-[9px] ${dep.sec>=8?'text-emerald-600':dep.sec>=5?'text-amber-600':'text-red-500'}">●${dep.sec}/10</span>` : '';
+    const kbBadge  = dep.kb > 0  ? `<span class="text-[9px] text-slate-400">${dep.kb}KB</span>` : '';
+
+    const toggle = hasKids
+      ? `<button onclick="toggleNode('${nodeId}')" class="text-slate-400 hover:text-slate-600 text-[10px] ml-1">▼</button>`
+      : '';
+
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-1.5 py-0.5 hover:bg-slate-50 rounded px-1 cursor-default';
+    row.innerHTML = `
+      ${indent}
+      <span class="font-mono text-slate-800 text-xs">${dep.n}</span>
+      ${ecoBadge}${vulnBadge}${secBadge}${kbBadge}
+      ${toggle}`;
+    container.appendChild(row);
+
+    if (hasKids) {
+      const group = document.createElement('div');
+      group.id = nodeId;
+      container.appendChild(group);
+      const savedContainer = container;
+      // Temporarily set container reference for recursive calls
+      const origAppend = container.appendChild.bind(container);
+      children.forEach((child, idx) => {
+        const childRow = document.createElement('div');
+        childRow.style.paddingLeft = '1rem';
+        // Render child into a temp div, then move
+        const tmp = document.createElement('div');
+        const origRef = container;
+        renderNodeInto(child, depth + 1, idx === children.length - 1, tmp);
+        while (tmp.firstChild) group.appendChild(tmp.firstChild);
+      });
+    }
+  }
+
+  function renderNodeInto(dep, depth, isLast, target) {
+    const children = childrenOf[dep.n] || [];
+    const nodeId   = 'tree-' + dep.n.replace(/[^a-z0-9]/gi,'-') + '-' + depth + '-' + Math.random().toString(36).slice(2,6);
+
+    const ecoColors = { npm:'bg-red-100 text-red-700', go:'bg-cyan-100 text-cyan-700',
+                        maven:'bg-orange-100 text-orange-700', pypi:'bg-yellow-100 text-yellow-800' };
+    const ecoBadge  = `<span class="px-1 py-0.5 rounded text-[9px] font-bold ${ecoColors[dep.eco]||'bg-slate-100 text-slate-600'}">${dep.eco}</span>`;
+    const vulnBadge = dep.vuln ? `<span class="px-1 py-0.5 rounded text-[9px] font-bold bg-red-100 text-red-600">⚠ vuln</span>` : '';
+    const secBadge  = dep.sec > 0 ? `<span class="text-[9px] ${dep.sec>=8?'text-emerald-600':dep.sec>=5?'text-amber-600':'text-red-500'}">●${dep.sec}/10</span>` : '';
+    const kbBadge   = dep.kb  > 0 ? `<span class="text-[9px] text-slate-400">${dep.kb}KB</span>` : '';
+    const prefix    = isLast ? '└─ ' : '├─ ';
+    const hasKids   = children.length > 0;
+    const toggle    = hasKids ? `<button onclick="toggleNode('${nodeId}')" class="text-slate-400 hover:text-slate-600 text-[10px] ml-1">▼</button>` : '';
+
+    const row = document.createElement('div');
+    row.className = 'flex items-center gap-1.5 py-0.5 hover:bg-slate-50 rounded px-1';
+    row.innerHTML = `<span class="text-slate-300 select-none">${prefix}</span><span class="font-mono text-slate-800 text-xs">${dep.n}</span>${ecoBadge}${vulnBadge}${secBadge}${kbBadge}${toggle}`;
+    target.appendChild(row);
+
+    if (hasKids) {
+      const group = document.createElement('div');
+      group.id = nodeId;
+      group.style.paddingLeft = '1.25rem';
+      target.appendChild(group);
+      children.forEach((child, idx) => {
+        const tmp = document.createElement('div');
+        renderNodeInto(child, depth + 1, idx === children.length - 1, tmp);
+        while (tmp.firstChild) group.appendChild(tmp.firstChild);
+      });
+    }
+  }
+
+  function toggleNode(id) {
+    const el = document.getElementById(id);
+    if (!el) return;
+    const btn = el.previousSibling && el.previousSibling.querySelector('button');
+    if (el.style.display === 'none') {
+      el.style.display = '';
+      if (btn) btn.textContent = '▼';
+    } else {
+      el.style.display = 'none';
+      if (btn) btn.textContent = '▶';
+    }
+  }
+
+  // Render direct deps as roots
+  if (directDeps.length === 0 && allDeps.length > 0) {
+    // No direct info — flat list
+    allDeps.forEach(d => renderNodeInto(d, 0, false, container));
+  } else {
+    directDeps.forEach((d, idx) => {
+      // Direct dep section header
+      const header = document.createElement('div');
+      header.className = 'flex items-center gap-1.5 py-1 font-semibold text-slate-800 text-xs border-b border-slate-100 mb-1 mt-3 first:mt-0';
+      const ecoColors = { npm:'bg-red-100 text-red-700', go:'bg-cyan-100 text-cyan-700',
+                          maven:'bg-orange-100 text-orange-700', pypi:'bg-yellow-100 text-yellow-800' };
+      const ecoBadge  = `<span class="px-1 py-0.5 rounded text-[9px] font-bold ${ecoColors[d.eco]||'bg-slate-100 text-slate-600'}">${d.eco}</span>`;
+      const vulnBadge = d.vuln ? `<span class="px-1 py-0.5 rounded text-[9px] font-bold bg-red-100 text-red-600">⚠ vuln</span>` : '';
+      const secBadge  = d.sec  > 0 ? `<span class="text-[9px] ${d.sec>=8?'text-emerald-600':d.sec>=5?'text-amber-600':'text-red-500'}">●${d.sec}/10</span>` : '';
+      const kbBadge   = d.kb   > 0 ? `<span class="text-[9px] text-slate-400">${d.kb}KB</span>` : '';
+      const kids = childrenOf[d.n] || [];
+      const nodeId = 'tree-root-' + d.n.replace(/[^a-z0-9]/gi,'-');
+      const toggle = kids.length ? `<button onclick="toggleNode('${nodeId}')" class="text-slate-400 hover:text-slate-600 text-[10px]">▼</button>` : '';
+      header.innerHTML = `<span class="font-mono">${d.n}</span>${ecoBadge}${vulnBadge}${secBadge}${kbBadge}<span class="text-slate-300 text-[9px]">${kids.length} transitive</span>${toggle}`;
+      container.appendChild(header);
+
+      if (kids.length) {
+        const group = document.createElement('div');
+        group.id = nodeId;
+        group.className = 'ml-3 border-l border-slate-100 pl-3 mb-2';
+        container.appendChild(group);
+        kids.forEach((child, ci) => {
+          const tmp = document.createElement('div');
+          renderNodeInto(child, 1, ci === kids.length - 1, tmp);
+          while (tmp.firstChild) group.appendChild(tmp.firstChild);
+        });
+      }
+    });
+
+    // Orphan transitive deps (no matching direct parent)
+    const knownRoots = new Set(directDeps.map(d=>d.n));
+    const orphans = transDeps.filter(d => {
+      const root = d.parents && d.parents[0];
+      return !root || !knownRoots.has(root);
+    });
+    if (orphans.length) {
+      const label = document.createElement('div');
+      label.className = 'text-xs text-slate-400 font-semibold mt-4 mb-1 uppercase tracking-wider';
+      label.textContent = 'Other transitive (' + orphans.length + ')';
+      container.appendChild(label);
+      orphans.forEach((d,i) => {
+        const tmp = document.createElement('div');
+        renderNodeInto(d, 0, i === orphans.length-1, tmp);
+        while (tmp.firstChild) container.appendChild(tmp.firstChild);
+      });
+    }
+  }
+
+  if (!allDeps.length) {
+    container.innerHTML = '<div class="text-slate-400 text-sm">No dependency data available.</div>';
+  }
+}
+</script>
+{{end}}
+
+{{define "dep_card"}}
+<div class="dep-card bg-white border border-slate-200 rounded-xl p-5
+            hover:border-slate-300 hover:shadow-md transition-all duration-200 group"
+     data-name="{{.Dep.Name}}"
+     data-direct="{{.Dep.IsDirect}}"
+     data-vuln="{{.HasVuln}}"
+     id="dep-{{depID .Ecosystem}}-{{depID .Dep.Name}}">
+
+  <!-- ── Package header ─────────────────────────────────────────────── -->
+  <div class="flex items-start justify-between gap-2 mb-3">
+    <div class="flex-1 min-w-0">
+      <div class="font-mono text-sm font-bold text-slate-900 truncate leading-snug"
+           title="{{.Dep.Name}}">{{.Dep.Name}}</div>
+      <div class="flex items-center gap-1.5 mt-1.5 flex-wrap">
+        <span class="inline-flex items-center px-1.5 py-0.5 rounded text-[10px] font-bold {{ecoClass .Ecosystem}}">
+          {{.Ecosystem}}
+        </span>
+        {{if .Dep.IsDirect}}
+          <span class="px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-bold
+                        bg-indigo-50 text-indigo-600 rounded border border-indigo-200">direct</span>
+        {{else}}
+          <span class="px-1.5 py-0.5 text-[9px] uppercase tracking-wider
+                        bg-slate-50 text-slate-500 rounded border border-slate-200">transitive</span>
+        {{end}}
+        {{if .HasVuln}}
+          <span class="px-1.5 py-0.5 text-[9px] uppercase tracking-wider font-bold
+                        bg-red-50 text-red-600 rounded border border-red-200">⚠ vuln</span>
+        {{end}}
+        {{if .Intel}}{{if .Intel.License}}
+          <span class="px-1.5 py-0.5 text-[9px] bg-slate-50 text-slate-500 rounded border border-slate-200 font-mono">
+            {{.Intel.License}}
+          </span>
+        {{end}}{{end}}
+      </div>
+    </div>
+    <span class="shrink-0 mt-0.5 text-[10px] text-slate-400 font-mono bg-slate-50
+                  border border-slate-200 rounded px-1.5 py-0.5 whitespace-nowrap">
+      {{.Dep.Version}}
+    </span>
+  </div>
+
+  {{if .Intel}}
+  <!-- ── Intelligence content ───────────────────────────────────────── -->
+  <div class="border-t border-slate-100 pt-3 space-y-3">
+
+    <!-- Metrics row: security score + bundle size + performance -->
+    <div class="grid grid-cols-3 gap-2">
+      {{if .Intel.SecurityScore}}
+      <div class="bg-slate-50 rounded-lg p-2 text-center border border-slate-100">
+        <div class="text-base font-bold tabular-nums
+          {{if ge .Intel.SecurityScore 8}}text-emerald-600
+          {{else if ge .Intel.SecurityScore 5}}text-amber-600
+          {{else}}text-red-500{{end}}">
+          {{.Intel.SecurityScore}}<span class="text-[9px] font-normal text-slate-400">/10</span>
+        </div>
+        <div class="text-[9px] text-slate-400 font-semibold uppercase tracking-wide mt-0.5">Security</div>
+      </div>
+      {{end}}
+      {{if .Intel.BundleSizeKB}}
+      <div class="bg-slate-50 rounded-lg p-2 text-center border border-slate-100">
+        <div class="text-base font-bold text-slate-700 tabular-nums">{{.Intel.BundleSizeKB}}<span class="text-[9px] font-normal text-slate-400"> KB</span></div>
+        <div class="text-[9px] text-slate-400 font-semibold uppercase tracking-wide mt-0.5">Bundle</div>
+      </div>
+      {{end}}
+      {{if .Intel.PerformanceImpact}}
+      <div class="bg-slate-50 rounded-lg p-2 text-center border border-slate-100">
+        <div class="text-base font-bold
+          {{if eq .Intel.PerformanceImpact "low"}}text-emerald-600
+          {{else if eq .Intel.PerformanceImpact "medium"}}text-amber-600
+          {{else}}text-red-500{{end}}">
+          {{if eq .Intel.PerformanceImpact "low"}}↓{{else if eq .Intel.PerformanceImpact "medium"}}→{{else}}↑{{end}}
+        </div>
+        <div class="text-[9px] text-slate-400 font-semibold uppercase tracking-wide mt-0.5">Perf</div>
+      </div>
+      {{end}}
+    </div>
+
+    <!-- Category + maturity + maintenance -->
+    {{if or .Intel.Category .Intel.Maturity .Intel.MaintenanceStatus}}
+    <div class="flex items-center gap-2 flex-wrap">
+      {{if .Intel.Category}}
+        <span class="inline-flex items-center px-2 py-0.5 bg-violet-50 text-violet-700
+                      border border-violet-200 rounded-full text-[10px] font-bold">
+          {{.Intel.Category}}
+        </span>
+      {{end}}
+      {{if .Intel.Maturity}}
+        <span class="text-[10px] font-semibold {{maturityColor .Intel.Maturity}}">● {{.Intel.Maturity}}</span>
+      {{end}}
+      {{if .Intel.MaintenanceStatus}}
+        <span class="text-[10px] text-slate-400 italic">{{.Intel.MaintenanceStatus}}</span>
+      {{end}}
+    </div>
+    {{end}}
+
+    <!-- Popularity signal -->
+    {{if .Intel.PopularitySignal}}
+    <div class="text-[10px] text-slate-500 flex items-center gap-1">
+      <svg class="w-3 h-3 text-slate-400 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2">
+        <path stroke-linecap="round" stroke-linejoin="round" d="M13 7h8m0 0v8m0-8l-8 8-4-4-6 6"/>
+      </svg>
+      {{.Intel.PopularitySignal}}
+    </div>
+    {{end}}
+
+    <!-- Summary -->
+    {{if .Intel.Summary}}
+    <p class="text-xs text-slate-600 leading-relaxed">{{.Intel.Summary}}</p>
+    {{end}}
+
+    <!-- Use cases -->
+    {{if .Intel.UseCases}}
+    <div>
+      <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Use Cases</div>
+      <div class="flex flex-wrap gap-1">
+        {{range .Intel.UseCases}}
+        <span class="px-2 py-0.5 bg-slate-50 text-slate-600 border border-slate-200
+                      rounded-full text-[10px] leading-relaxed">{{.}}</span>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+
+    <!-- Alternatives -->
+    {{if .Intel.Alternatives}}
+    <div>
+      <div class="text-[9px] font-bold uppercase tracking-wider text-slate-400 mb-1.5">Alternatives</div>
+      <div class="space-y-1.5">
+        {{range .Intel.Alternatives}}
+        <div class="bg-slate-50 border border-slate-100 rounded-lg p-2.5 hover:border-slate-200 transition-colors">
+          <div class="font-mono text-[11px] font-bold text-slate-800 mb-0.5">{{.Name}}</div>
+          <div class="text-[10px] text-slate-500 leading-snug">{{.Reason}}</div>
+          {{if .TradeOff}}
+          <div class="text-[10px] text-amber-600 mt-1 leading-snug">
+            <span class="font-semibold">Trade-off:</span> {{.TradeOff}}
+          </div>
+          {{end}}
+        </div>
+        {{end}}
+      </div>
+    </div>
+    {{end}}
+
+  </div>
+  {{else}}
+  <!-- ── Not yet analyzed ───────────────────────────────────────────── -->
+  <div class="border-t border-slate-100 pt-3 flex items-center justify-between gap-2">
+    <span class="text-[10px] text-slate-400 italic">Not yet analyzed</span>
+    <button hx-post="/projects/{{.ProjectID}}/intelligence/analyze?eco={{.Ecosystem}}&pkg={{.Dep.Name}}&ver={{.Dep.Version}}&direct={{.Dep.IsDirect}}&vuln={{.HasVuln}}"
+            hx-target="#dep-{{depID .Ecosystem}}-{{depID .Dep.Name}}"
+            hx-swap="outerHTML"
+            hx-indicator="#spin-{{depID .Ecosystem}}-{{depID .Dep.Name}}"
+            class="analyze-btn inline-flex items-center gap-1.5 px-2.5 py-1.5 text-[11px] font-semibold
+                   rounded-lg transition-all shadow-sm select-none
+                   bg-gradient-to-r from-indigo-500 to-violet-500 text-white
+                   hover:from-indigo-600 hover:to-violet-600 active:scale-95">
+      <span id="spin-{{depID .Ecosystem}}-{{depID .Dep.Name}}"
+            class="htmx-indicator w-3 h-3 border-2 border-white/40 border-t-white rounded-full spin inline-block shrink-0"></span>
+      <svg class="w-3 h-3 shrink-0" fill="none" viewBox="0 0 24 24" stroke="currentColor" stroke-width="2.5">
+        <path stroke-linecap="round" stroke-linejoin="round"
+              d="M9.663 17h4.673M12 3v1m6.364 1.636l-.707.707M21 12h-1M4 12H3
+                 m3.343-5.657l-.707-.707m2.828 9.9a5 5 0 117.072 0l-.548.547
+                 A3.374 3.374 0 0014 18.469V19a2 2 0 11-4 0v-.531
+                 c0-.895-.356-1.754-.988-2.386l-.548-.547z"/>
+      </svg>
+      Analyze with AI
+    </button>
+  </div>
+  {{end}}
+</div>
+{{end}}
